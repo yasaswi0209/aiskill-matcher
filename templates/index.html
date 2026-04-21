@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Resume Skill Matcher</title>
+
+    <style>
+        body {
+            font-family: "Segoe UI", Arial;
+            background: #f3f6f8;
+            margin: 0;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 40px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            text-align: center;
+            color: #0a66c2;
+            margin-bottom: 25px;
+        }
+
+        label {
+            font-weight: 600;
+            color: #333;
+        }
+
+        textarea, input[type="file"] {
+            width: 100%;
+            margin-top: 8px;
+            margin-bottom: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 14px;
+            background: #fafafa;
+        }
+
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            border-radius: 8px;
+            border: none;
+            background: #0a66c2;
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            background: #004182;
+        }
+
+        h2 {
+            margin-top: 25px;
+            color: #333;
+        }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+        }
+
+        .job-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .score {
+            float: right;
+            color: #0a66c2;
+            font-weight: bold;
+        }
+
+        .progress-bar {
+            height: 8px;
+            background: #e1e9ee;
+            border-radius: 10px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #0a66c2, #4dabf7);
+        }
+
+        .skills {
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        .tag {
+            display: inline-block;
+            background: #eef3f8;
+            padding: 5px 8px;
+            border-radius: 6px;
+            margin: 3px;
+        }
+
+        .missing {
+            background: #ffe6e6;
+            color: #d93025;
+        }
+
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🤖 AI Resume Skill Matcher</h1>
+
+    <label>Upload Resume (PDF)</label>
+    <input type="file" id="pdfFile">
+    <label>Extracted Resume Text</label>
+<textarea id="extractedText" rows="6" placeholder="PDF content will appear here..."></textarea>
+    <label>OR Paste Resume</label>
+    <textarea id="resume" rows="5"></textarea>
+
+    <label>Job Description</label>
+    <textarea id="job" rows="4"></textarea>
+
+    <div class="buttons">
+        <button onclick="matchResume()">Match Job</button>
+        <button onclick="matchAll()">Match All</button>
+        <button onclick="uploadPDF()">Upload & Match</button>
+    </div>
+
+    <h2>Results</h2>
+    <div id="results"></div>
+
+</div>
+
+<script>
+
+// 🎯 MATCH SINGLE JOB
+async function matchResume() {
+    const resume = document.getElementById("resume").value;
+    const job = document.getElementById("job").value;
+
+    if (!resume || !job) {
+        alert("Enter resume and job description");
+        return;
+    }
+
+    const res = await fetch("http://127.0.0.1:8000/match", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({resume, job})
+    });
+
+    const data = await res.json();
+    displaySingle(data);
+}
+
+// 📊 MATCH ALL
+async function matchAll() {
+    const resume = document.getElementById("resume").value;
+
+    if (!resume) {
+        alert("Enter resume");
+        return;
+    }
+
+    const res = await fetch("http://127.0.0.1:8000/match_all", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({resume})
+    });
+
+    const data = await res.json();
+
+    if (!data.results) {
+        alert(data.error || "No results");
+        return;
+    }
+
+    displayMultiple(data.results);
+}
+
+// 📄 PDF UPLOAD + EXTRACT TEXT
+async function uploadPDF() {
+    const fileInput = document.getElementById("pdfFile");
+
+    if (!fileInput.files.length) {
+        alert("Select PDF file");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", fileInput.files[0]);
+
+    try {
+        const response = await fetch("http://127.0.0.1:8000/extract_pdf", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+
+        // ✅ show extracted text
+        document.getElementById("extractedText").value = data.extracted_text;
+        document.getElementById("resume").value = data.extracted_text;
+        // OPTIONAL: auto-fill resume field
+        document.getElementById("resume").value = data.extracted_text;
+
+    } catch (error) {
+        console.error(error);
+        alert("PDF extraction failed");
+    }
+}
+
+// 🎨 DISPLAY SINGLE RESULT
+function displaySingle(data) {
+    const div = document.getElementById("results");
+    div.innerHTML = "";
+
+    if (!data.match_score && data.match_score !== 0) {
+        div.innerHTML = `<p style="color:red;">Error loading result</p>`;
+        return;
+    }
+
+    div.innerHTML = `
+        <div class="card">
+            <div class="job-title">
+                Match Result 
+                <span class="score">${data.match_score}%</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width:${data.match_score}%"></div>
+            </div>
+        </div>
+    `;
+}
+
+// 📊 DISPLAY MULTIPLE RESULTS
+function displayMultiple(results) {
+    const div = document.getElementById("results");
+    div.innerHTML = "";
+
+    results.forEach(r => {
+        div.innerHTML += `
+        <div class="card">
+            <div class="job-title">
+                ${r.job} 
+                <span class="score">${r.score}%</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width:${r.score}%"></div>
+            </div>
+        </div>
+        `;
+    });
+}
+
+</script>
+
+</body>
+</html>
